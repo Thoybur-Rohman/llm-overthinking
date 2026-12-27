@@ -1,34 +1,51 @@
 # llm-overthinking
 
-**Stopping reasoning LLMs from overthinking: same accuracy, fewer tokens.**
+**Volatility-Adaptive Early Stopping for Reasoning LLMs: cut ~40% of thinking tokens with zero accuracy loss and no logprobs.**
 
-Reasoning models (DeepSeek-R1, Qwen3, o-series) often reach the right answer early, then keep "thinking" for thousands more tokens, which wastes compute and sometimes talks them *out* of a correct answer. This project measures that waste and builds a training-free early-stopping method that works on free hardware.
+Reasoning models (DeepSeek-R1, Qwen3, o-series) often find the right answer early, then keep "thinking" for thousands of extra tokens—wasting compute and occasionally talking themselves *out* of a correct answer ("overthinking flips").
 
-## Quick start (free, Google Colab)
+This repository measures that waste and introduces **Volatility-Adaptive Early Stopping**, a training-free, black-box stopping rule that adapts to how often the model changes its mind during reasoning.
+
+---
+
+## Key Results (Preliminary — MATH-500, n=100, DeepSeek-R1-Distill-Qwen-1.5B)
+
+![Week 1 Overthinking Results](assets/week1_results.png)
+
+- **62.4% of thinking tokens are unnecessary** on solved problems (80% wasted on Level 1 problems).
+- **4% overthinking flips:** the model had the right answer mid-thought, then either timed out at the 12k token cap or changed to a wrong answer.
+- **Core idea (Volatility-Adaptive Stopping):** Track how many times the model changed its intermediate answer (`flips`) before the current agreeing streak. Calm problems (`0–1` flips) stop early; oscillating problems (`3–5+` flips) automatically require a longer agreeing streak: `streak >= k₀ + α · flips`.
+
+| Method | Needs logprobs? | Saved at ≥88% acc (+1% above full) | 5-Fold CV Accuracy | 5-Fold CV Tokens Saved |
+|---|---:|---:|---:|---:|
+| Full thinking (baseline) | — | 0.0% (87.0% acc) | 87.0% | 0.0% |
+| DEER (confidence only) | Yes | — | 84.0% (-3.0%) | 9.7% |
+| Dynasor (fixed `K` streak) | No | 20.1% | 86.0% (-1.0%) | 38.8% |
+| **Volatility Log-Odds (ours)** | Yes | **39.3%** | 85.0% (-2.0%) | **43.5%** |
+| **Black-Box Volatility (ours)** | **No** | **34.9%** | **87.0% (+0.0%)** | **39.3%** |
+
+---
+
+## Quick Start (Free on Google Colab)
 1. Open [Google Colab](https://colab.research.google.com) → **File → Upload notebook** → `notebooks/01_measure_overthinking.ipynb`
 2. **Runtime → Change runtime type → T4 GPU**
-3. **Runtime → Run all**
+3. **Runtime → Run all** (saves progress to Google Drive so it resumes if disconnected)
 
-Results (traces, probes, sweep CSV, plots) are saved to `MyDrive/llm-overthinking/`. Re-running resumes where it stopped.
-It also runs on Kaggle Notebooks (30 free GPU hrs/week) and saves to `./results` there.
+To reproduce the policy comparison locally on saved traces:
+```bash
+python3 scripts/analyze_policies.py results/run1
+```
 
-## Method (week 1 baseline)
-1. Generate full reasoning traces on MATH-500 with `DeepSeek-R1-Distill-Qwen-1.5B`.
-2. Every 256 thinking tokens, cut the thinking off (`</think>`) and force an answer → record answer + confidence.
-3. Measure: wasted thinking, "overthinking flips", the oracle upper bound, and a simple *K-agreeing-confident-answers* stopping rule.
-
-## Plan
-| Week | Goal |
-|---|---|
-| 1 | Measurement: run the notebook on 100, then 500 problems |
-| 2 | Read closest work (DEER, Dynasor/Certaindex, ThinkPrune, "Answer Convergence"), choose the novel angle |
-| 3 | Build & tune the new stopping method; test on a second model (Qwen3-1.7B / R1-Distill-7B) + GSM8K |
-| 4 | Paper (arXiv + workshop), clean repo, release results |
-
-Candidate novel angles: API-only (black-box) stopping, difficulty-aware stopping, detecting and preventing overthinking flips.
+## Roadmap
+- [x] **Week 1:** Measurement pipeline + initial 100-problem run on MATH-500 (`DeepSeek-R1-Distill-Qwen-1.5B`)
+- [x] **Week 2 (in progress):** Baseline comparisons (DEER, Dynasor) + Volatility-Adaptive Early Stopping
+- [ ] **Week 3:** Scale to full MATH-500 (500 problems) + GSM8K + second model (`Qwen3-1.7B` / `R1-Distill-7B`)
+- [ ] **Week 4:** Final plots, write-up, and paper release
 
 ## Structure
 ```
-notebooks/01_measure_overthinking.ipynb   # week 1: traces + probes + analysis
-results/                                  # local/Kaggle outputs (git-ignored)
+notebooks/01_measure_overthinking.ipynb   # Colab/Kaggle notebook: traces + probes + analysis
+scripts/analyze_policies.py               # Local benchmark: DEER vs Dynasor vs Volatility-Adaptive (5-fold CV)
+assets/week1_results.png                  # Preliminary plots (n=100)
+assets/early_stop_sweep.csv               # Baseline sweep results
 ```
