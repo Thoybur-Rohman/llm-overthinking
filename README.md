@@ -39,7 +39,25 @@ Calm, easy problems (`0–1` flips) exit quickly; hard, oscillating problems (`3
 
 ---
 
-## Quick Start (Free on Google Colab)
+## Quick Start
+
+### 1. Use `VolatilityStopper` in your own Python code
+```python
+from src.volatility_stop import VolatilityStopper, VLLMVolatilityGenerator
+
+# Standalone state machine (works with any inference backend or API)
+stopper = VolatilityStopper(mode="logodds", tau=4.0, alpha=0.25)
+for answer, conf in probe_stream:
+    if stopper.update(answer, conf):
+        break
+
+# Or live early stopping on vLLM (with automatic prefix caching)
+gen = VLLMVolatilityGenerator(llm, probe_every=256, stopper_kwargs={"tau": 4.0, "alpha": 0.25})
+result = gen.generate("Find the sum of all integers x such that x^2 < 50.")
+print(result["answer"], result["think_tokens"], result["elapsed_s"])
+```
+
+### 2. Reproduce on Google Colab (Free T4 GPU)
 Open directly in Colab:
 [Open 01_measure_overthinking.ipynb in Colab](https://colab.research.google.com/github/Thoybur-Rohman/llm-overthinking/blob/main/notebooks/01_measure_overthinking.ipynb)
 
@@ -54,11 +72,14 @@ python3 scripts/analyze_policies.py results/math500_r1_1.5b_n500
 ## Roadmap
 - [x] **Week 1:** Measurement pipeline + initial 100-problem pilot on MATH-500
 - [x] **Week 2:** Full MATH-500 (`n = 500`) run on `DeepSeek-R1-Distill-Qwen-1.5B` + Volatility-Penalized Log-Odds vs DEER & Dynasor
-- [ ] **Week 3:** Generalization runs — `Qwen/Qwen3-1.7B` on MATH-500 + `GSM8K` (500 problems)
-- [ ] **Week 4:** Live early-stopping wrapper (real wall-clock speedup) + arXiv paper & release
+- [x] **Live library:** `src/volatility_stop.py` (`VolatilityStopper` + `VLLMVolatilityGenerator`) with unit tests
+- [ ] **Week 3:** Generalization runs — `Qwen/Qwen3-1.7B` on MATH-500 (in progress) + `GSM8K` (500 problems)
+- [ ] **Week 4:** Wall-clock latency benchmark + arXiv paper & release
 
 ## Structure
 ```
+src/volatility_stop.py                    # Live early-stopping library (state machine + vLLM wrapper)
+tests/test_volatility_stop.py             # Unit tests (verified against full MATH-500 probes)
 notebooks/01_measure_overthinking.ipynb   # Colab/Kaggle notebook: traces + probes + Pareto & 5-fold CV
 scripts/analyze_policies.py               # Local benchmark script
 assets/math500_r1_1.5b_n500_pareto.png    # Full MATH-500 Pareto frontier (n=500)
