@@ -6,7 +6,7 @@
 \usepackage{hyperref}
 \usepackage{microtype}
 
-\title{Stop Overthinking: Sequential Log-Odds Accumulation for Training-Free Early Exit in Reasoning LLMs}
+\title{Stop Overthinking: Sequential Log-Odds Accumulation for Early Exit in Reasoning Language Models}
 \author{Thoybur Rohman \\ \texttt{https://github.com/Thoybur-Rohman/llm-overthinking}}
 \date{}
 
@@ -14,45 +14,44 @@
 \maketitle
 
 \begin{abstract}
-Large Reasoning Models (LRMs) such as DeepSeek-R1 and Qwen3 routinely generate thousands of chain-of-thought (CoT) tokens long after arriving at a stable, correct answer. Across 1,500 full reasoning traces (21,204 intermediate probes) spanning two model families (\texttt{DeepSeek-R1-Distill-Qwen-1.5B}, \texttt{Qwen3-1.7B}) and two benchmarks (\textbf{MATH-500}, \textbf{GSM8K}), we find that 54--57\% of thinking tokens on solved problems are redundant, and 4.2--6.8\% of problems suffer from \emph{overthinking flips}—finding the right answer mid-thought before timing out or reversing to a wrong answer. Existing training-free early-exit methods rely either on single-probe confidence thresholds (DEER), which fail under overconfidence, or fixed agreement streaks (Dynasor), which ignore token certainty. We propose \textbf{Sequential Log-Odds Accumulation (SLOA)}, a single-parameter rule that sums positive log-odds evidence across consecutive agreeing probes and exits once cumulative evidence crosses $\tau$. Under 5-fold cross-validation, SLOA outperforms both DEER and Dynasor on all three model/benchmark pairs—cutting \textbf{48.6\%} of thinking tokens on MATH-500 (\texttt{DeepSeek-R1-1.5B}) while \emph{improving} accuracy (+0.4\%, reaching 96\% of the oracle's savings), \textbf{38.1\%} on GSM8K (+0.0\% loss), and \textbf{27.2\%} (29.0\% full-set) on MATH-500 (\texttt{Qwen3-1.7B}). Auditing probe calibration further reveals why Qwen3 yields smaller savings: it is nearly $3\times$ more overconfident on wrong intermediate probes (14.4\% vs.\ 5.1\% exceeding 0.95 confidence). Finally, in a live end-to-end vLLM benchmark with prefix caching ($N=50$), SLOA achieves a \textbf{1.74$\times$ real wall-clock speedup} (42.7\% latency reduction, \textbf{3.32$\times$ faster P90 tail latency}) with only 4.3\% probe token overhead.
+Reasoning language models such as DeepSeek-R1 and Qwen3 often keep generating thousands of chain of thought tokens long after they have already found a stable, correct answer. To study this waste, we collected 1,500 full reasoning traces and 21,204 intermediate probes across two model families (\texttt{DeepSeek-R1-Distill-Qwen-1.5B} and \texttt{Qwen3-1.7B}) and two math benchmarks (\textbf{MATH-500} and \textbf{GSM8K}). On solved problems, between 54\% and 57\% of thinking tokens are unnecessary. Worse, between 4.2\% and 6.8\% of problems suffer from \emph{overthinking flips}, where the model finds the right answer partway through and later times out or switches to a wrong answer. Existing early exit methods without retraining either rely on a single confidence threshold (DEER), which breaks when a model is overconfident, or count a fixed streak of matching answers (Dynasor), which ignores token certainty. We introduce \textbf{Sequential Log-Odds Accumulation (SLOA)}, a simple one parameter rule that adds up positive log-odds confidence across consecutive matching probes and stops once the total crosses a threshold $\tau$. Under 5-fold cross validation, SLOA outperforms both DEER and Dynasor on all three model and benchmark pairs. On MATH-500 with \texttt{DeepSeek-R1-1.5B}, SLOA cuts \textbf{48.6\%} of thinking tokens while raising accuracy from 82.2\% to \textbf{82.6\%} (+0.4\%), reaching 96\% of the oracle upper bound. It also saves \textbf{38.1\%} on GSM8K with no accuracy loss and \textbf{27.2\%} (29.0\% on the full set) on MATH-500 with \texttt{Qwen3-1.7B}. Looking at probe calibration explains why Qwen3 saves less: it is nearly $3\times$ more overconfident on wrong intermediate answers (14.4\% versus 5.1\% above 0.95 confidence). Finally, in a live vLLM benchmark with prefix caching ($N=50$), SLOA delivers a \textbf{1.74$\times$ real wall-clock speedup} (42.7\% less latency and \textbf{3.32$\times$ faster P90 tail latency}) with only 4.3\% probe token overhead.
 \end{abstract}
 
 \section{Introduction}
-Test-time compute scaling has unlocked strong mathematical reasoning in open-weight LLMs \cite{deepseek2025r1,qwen2025qwen3}, but unconstrained chain-of-thought (CoT) generation imposes heavy latency and compute costs. Worse, longer thinking is not monotonically better: models frequently re-verify already-correct solutions for thousands of tokens or talk themselves out of a correct answer.
+Giving language models room to think step by step has led to major gains in math and logic \cite{deepseek2025r1,qwen2025qwen3}. At the same time, long reasoning traces make models slow and expensive to run. Thinking longer does not always help either. Models often double check an already correct answer for thousands of tokens, or talk themselves out of a correct solution.
 
-We study training-free early stopping by periodically interrupting reasoning every $\Delta$ tokens, forcing a short boxed answer, and deciding online whether to exit. Our contributions are:
+In this paper, we study early stopping without any model retraining. Every $\Delta$ thinking tokens, we briefly pause generation, ask the model for its boxed answer so far, and decide whether to stop early. Our main contributions are:
 \begin{enumerate}
-    \item \textbf{Large-scale overthinking audit (1,500 traces, 21,204 probes):} We quantify redundant reasoning (56.9\% on MATH-500, 54.4\% on GSM8K) and \emph{overthinking flips} (6.8\% on MATH-500, 4.2\% on GSM8K).
-    \item \textbf{Sequential Log-Odds Accumulation (SLOA):} A simple, single-parameter stopping criterion that bridges confidence-based (DEER) and stability-based (Dynasor) early exit, beating both across all three model/benchmark configurations under 5-fold CV.
-    \item \textbf{Cross-model probe calibration analysis:} We show that intermediate probe overconfidence directly governs early-exit headroom—explaining why \texttt{Qwen3-1.7B} collapses single-probe DEER and requires higher cumulative evidence than \texttt{DeepSeek-R1-1.5B}.
-    \item \textbf{End-to-end live wall-clock validation:} Using our open-source vLLM prefix-caching wrapper (\texttt{VLLMVolatilityGenerator}), we demonstrate a \textbf{1.74$\times$ real latency speedup} (3.32$\times$ at P90) on commodity hardware.
+    \item \textbf{A large audit of overthinking (1,500 traces and 21,204 probes):} We measure how much thinking is wasted (56.9\% on MATH-500 and 54.4\% on GSM8K) and how often \emph{overthinking flips} occur (6.8\% on MATH-500 and 4.2\% on GSM8K).
+    \item \textbf{Sequential Log-Odds Accumulation (SLOA):} A simple, single parameter stopping rule that combines answer stability with token confidence. Across all three model and dataset combinations, SLOA beats both DEER and Dynasor under 5-fold cross validation.
+    \item \textbf{A cross-model calibration finding:} We show that how overconfident a model is on intermediate probes directly limits how early it can exit. This explains why \texttt{Qwen3-1.7B} hurts single probe methods like DEER and requires a higher evidence threshold than \texttt{DeepSeek-R1-1.5B}.
+    \item \textbf{Live wall-clock speedup:} Using our open source vLLM prefix caching wrapper (\texttt{VLLMVolatilityGenerator}), we measure a \textbf{1.74$\times$ real speedup} in seconds (and 3.32$\times$ faster P90 tail latency) after counting all probe overhead.
 \end{enumerate}
 
 \section{Related Work}
-\paragraph{Training-Free Early Exit in Reasoning Models.}
-\textbf{DEER} \cite{yang2025deer} monitors transition cues (e.g., ``Wait'') and exits when a single forced trial answer exceeds confidence $\lambda$. \textbf{Dynasor / Certaindex} \cite{fu2025dynasor} tracks answer stabilization across periodic probes and exits after $K$ consecutive identical answers. SLOA combines both signals in a principled sequential test: instead of trusting one noisy probe (DEER) or weighting all agreeing probes equally (Dynasor), SLOA accumulates log-odds confidence across consecutive agreements.
+Several recent methods aim to cut redundant reasoning without retraining the model. \textbf{DEER} \cite{yang2025deer} watches for transition words such as ``Wait'' during reasoning, prompts a trial answer, and stops as soon as that single answer's confidence passes a threshold $\lambda$. \textbf{Dynasor} and \textbf{Certaindex} \cite{fu2025dynasor} check periodic intermediate answers and stop once the model gives the same answer $K$ times in a row. SLOA brings these two ideas together. Rather than trusting one noisy confidence score (like DEER) or treating uncertain and certain matches equally (like Dynasor), SLOA accumulates log-odds confidence across consecutive matching answers.
 
 \section{Method: Sequential Log-Odds Accumulation}
-Every $\Delta$ thinking tokens, we append \texttt{</think>\textbackslash n\textbackslash nThe final answer is \$\textbackslash boxed\{} and greedily decode a forced answer $a_t$ alongside its geometric-mean token probability $c_t \in [0.01, c_{\max}]$ ($c_{\max}=0.999$, or $0.95$ in the capped variant). After normalizing LaTeX formatting, we maintain the agreement streak $s_t$, prior answer changes (\texttt{flips}) $v_t$, and cumulative positive log-odds $S_t$:
+Every $\Delta$ thinking tokens, we append \texttt{</think>\textbackslash n\textbackslash nThe final answer is \$\textbackslash boxed\{} and greedily decode a short answer $a_t$, recording the geometric mean token probability $c_t \in [0.01, c_{\max}]$ ($c_{\max}=0.999$, or $0.95$ in our capped variant). After normalizing simple LaTeX formatting differences, we track three running values: the consecutive agreement streak $s_t$, the count of prior answer changes (\texttt{flips}) $v_t$, and the cumulative positive log-odds score $S_t$:
 \begin{equation}
     S_t = \begin{cases}
         S_{t-1} + \max\!\left(\log\frac{c_t}{1-c_t},\, 0\right) & \text{if } a_t = a_{t-1}, \\
         \max\!\left(\log\frac{c_t}{1-c_t},\, 0\right) & \text{if } a_t \neq a_{t-1}.
     \end{cases}
 \end{equation}
-Generation stops and returns $a_t$ once $s_t \ge 2$ and
+Generation stops and returns $a_t$ as soon as $s_t \ge 2$ and
 \begin{equation}
     S_t \ge \tau \cdot (1 + \alpha \cdot v_t).
 \end{equation}
-Setting $\alpha = 0$ yields single-parameter \textbf{SLOA}, analogous to a Sequential Probability Ratio Test (SPRT) over agreeing probes. We ablate $\alpha > 0$ (volatility damping) in Section~\ref{sec:ablations}.
+When $\alpha = 0$, this reduces to single parameter \textbf{SLOA}, which acts like a sequential probability ratio test over consecutive agreeing probes. We test whether adding a volatility penalty ($\alpha > 0$) helps in Section~\ref{sec:ablations}.
 
 \section{Experiments}
-\subsection{Offline Evaluation Across Two Models and Two Benchmarks}
-We evaluate 500 problems each from \textbf{MATH-500} \cite{hendrycks2021math} and \textbf{GSM8K} \cite{cobbe2021gsm8k} across \texttt{DeepSeek-R1-Distill-Qwen-1.5B} and \texttt{Qwen/Qwen3-1.7B} ($T=0.6$, $\text{top-}p=0.95$, max 12,000 thinking tokens, $\Delta=256$, graded via \texttt{math-verify}). All methods are evaluated with \textbf{5-fold cross-validation}: hyperparameters are selected on 400 training problems to maximize token savings subject to zero accuracy drop, then tested on the held-out 100 problems.
+\subsection{Evaluation Across Two Models and Two Benchmarks}
+We test 500 problems each from \textbf{MATH-500} \cite{hendrycks2021math} and \textbf{GSM8K} \cite{cobbe2021gsm8k} using \texttt{DeepSeek-R1-Distill-Qwen-1.5B} and \texttt{Qwen/Qwen3-1.7B} ($T=0.6$, $\text{top-}p=0.95$, maximum 12,000 thinking tokens, probe spacing $\Delta=256$, graded with \texttt{math-verify}). To avoid overfitting hyperparameters, every method is evaluated using \textbf{5-fold cross validation}. On each fold, parameters are selected on 400 training problems to save the most tokens without losing accuracy, and then tested on the remaining 100 unseen problems.
 
 \begin{table}[t]
 \centering
-\caption{5-Fold Cross-Validation across 1,500 traces ($N=500$ per benchmark/model). SLOA beats DEER and Dynasor on all three configurations.}
+\caption{5-fold cross validation across 1,500 reasoning traces ($N=500$ per benchmark and model). SLOA beats DEER and Dynasor on all three settings.}
 \label{tab:main}
 \small
 \begin{tabular}{llccc}
@@ -63,48 +62,48 @@ We evaluate 500 problems each from \textbf{MATH-500} \cite{hendrycks2021math} an
 \texttt{DeepSeek-R1-1.5B} & DEER (conf only) & 20.8\% & 82.2\% (+0.0\%) & 20.6\% \\
 \emph{(56.9\% wasted, 6.8\% flips)} & Dynasor (fixed $K$) & 37.1\% & 82.2\% (+0.0\%) & 35.4\% \\
  & \textbf{SLOA ($\alpha=0$, ours)} & \textbf{48.6\%} & \textbf{82.6\% (+0.4\%)} & \textbf{48.6\%} \\
- & \emph{Oracle (first right)} & \emph{50.4\%} & \emph{88.0\% (+5.8\%)} & \emph{---} \\
+ & \emph{Oracle (first right)} & \emph{50.4\%} & \emph{88.0\% (+5.8\%)} & \emph{N/A} \\
 \midrule
 \textbf{GSM8K} & Full Thinking (1,995 tok) & 0.0\% & 85.0\% (+0.0\%) & 0.0\% \\
 \texttt{DeepSeek-R1-1.5B} & DEER (conf only) & 8.1\% & 85.2\% (+0.2\%) & 8.4\% \\
 \emph{(54.4\% wasted, 4.2\% flips)} & Dynasor (fixed $K$) & 37.1\% & 85.0\% (+0.0\%) & 32.6\% \\
  & \textbf{SLOA ($\alpha=0$, ours)} & \textbf{40.1\%} & \textbf{85.0\% (+0.0\%)} & \textbf{38.1\%} \\
- & \emph{Oracle (first right)} & \emph{55.6\%} & \emph{89.2\% (+4.2\%)} & \emph{---} \\
+ & \emph{Oracle (first right)} & \emph{55.6\%} & \emph{89.2\% (+4.2\%)} & \emph{N/A} \\
 \midrule
 \textbf{MATH-500} & Full Thinking (4,446 tok) & 0.0\% & 85.2\% (+0.0\%) & 0.0\% \\
-\texttt{Qwen3-1.7B} & DEER (conf only) & --- & 83.0\% (-2.2\%) & 10.4\% \\
+\texttt{Qwen3-1.7B} & DEER (conf only) & N/A & 83.0\% (-2.2\%) & 10.4\% \\
  & Dynasor (fixed $K$) & 24.0\% & 84.8\% (-0.4\%) & 24.9\% \\
  & \textbf{SLOA ($\alpha=0$, ours)} & \textbf{29.0\%} & 84.8\% (-0.4\%) & \textbf{27.2\%} \\
- & \textbf{SLOA capped@0.95} & 26.3\% & \textbf{85.0\% (-0.2\%)} & 25.8\% \\
+ & \textbf{SLOA capped at 0.95} & 26.3\% & \textbf{85.0\% (-0.2\%)} & 25.8\% \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \begin{figure}[t]
     \centering
-    \includegraphics[width=\linewidth]{../assets/math500_r1_1.5b_n500_pareto.png}
-    \caption{MATH-500 ($N=500$, \texttt{DeepSeek-R1-Distill-Qwen-1.5B}). Left: fraction of thinking used before the answer becomes correct and stable. Right: Accuracy vs.\ thinking tokens saved Pareto frontier.}
+    \includegraphics[width=\linewidth]{math500_r1_1.5b_n500_pareto.png}
+    \caption{MATH-500 ($N=500$, \texttt{DeepSeek-R1-Distill-Qwen-1.5B}). Left: fraction of thinking used before the answer becomes correct and stable. Right: accuracy versus thinking tokens saved Pareto frontier.}
     \label{fig:pareto}
 \end{figure}
 
 \subsection{Cross-Model Calibration Finding}
-Auditing all $\sim$17,000 MATH-500 probes explains why \texttt{Qwen3-1.7B} yields smaller savings (27--29\%) than \texttt{DeepSeek-R1-1.5B} (48.6\%): \texttt{Qwen3-1.7B} is nearly \textbf{3$\times$ more overconfident on wrong intermediate probes} (14.4\% of wrong probes exceed $0.95$ confidence, mean $0.787$) compared to \texttt{DeepSeek-R1-1.5B} (5.1\% exceed $0.95$, mean $0.655$). Overconfidence causes single-probe DEER to suffer a -2.2\% accuracy drop at only 10.4\% savings, whereas SLOA remains robust by selecting a higher cumulative threshold ($\tau=20$ vs.\ $\tau=5\text{--}8$).
+Examining all roughly 17,000 intermediate probes on MATH-500 reveals why \texttt{Qwen3-1.7B} produces smaller savings (27\% to 29\%) than \texttt{DeepSeek-R1-1.5B} (48.6\%). \texttt{Qwen3-1.7B} is nearly \textbf{3$\times$ more overconfident on wrong intermediate probes}: 14.4\% of its wrong probes exceed 0.95 confidence (mean 0.787), compared to only 5.1\% for \texttt{DeepSeek-R1-1.5B} (mean 0.655). This overconfidence causes single probe DEER to drop 2.2\% in accuracy while saving only 10.4\% of tokens. By contrast, SLOA remains steady by choosing a higher cumulative threshold ($\tau=20$ instead of $\tau=5$ to $8$).
 
 \subsection{Ablations}
 \label{sec:ablations}
-On MATH-500 (\texttt{DeepSeek-R1-1.5B}):
+We ran three targeted ablations on MATH-500 with \texttt{DeepSeek-R1-1.5B}:
 \begin{itemize}
-    \item \textbf{Volatility penalty ($\alpha=0$ vs.\ $\alpha>0$):} Removing $\alpha$ raises 5-fold CV savings from 43.9\% (82.2\% acc) to \textbf{48.6\% (82.6\% acc)}. Because resetting $S_t$ upon any answer change already penalizes oscillation naturally, a single threshold $\tau$ is both simpler and stronger.
-    \item \textbf{Difficulty stratification (L1--L5):} Early stopping saves 47--53\% on L1--L3 (gaining +2.9\% accuracy on L3 by rescuing 5 overthinking flips) and 40.2\% on L5 (+0.7\% accuracy, 7 flips rescued).
-    \item \textbf{Probe interval ($\Delta \in \{256, 512, 1024\}$):} At $\Delta=512$ (only 5.0 probes/problem), 5-fold CV saves \textbf{39.6\%} at \textbf{83.0\%} accuracy (+0.8\% over full); at $\Delta=1024$ (3.1 probes/problem), CV saves \textbf{29.3\%} at \textbf{83.6\%} (+1.4\%).
+    \item \textbf{Volatility penalty ($\alpha=0$ versus $\alpha>0$):} Removing $\alpha$ increases 5-fold CV savings from 43.9\% (82.2\% accuracy) to \textbf{48.6\% (82.6\% accuracy)}. Because resetting $S_t$ whenever the answer changes already penalizes instability naturally, a single threshold $\tau$ works better and keeps the method simpler.
+    \item \textbf{Breakdown by problem difficulty (Levels 1 to 5):} Early stopping saves 47\% to 53\% of thinking tokens on Levels 1 through 3 (raising Level 3 accuracy by +2.9\% by rescuing 5 overthinking flips) and saves 40.2\% on Level 5 (+0.7\% accuracy, rescuing 7 flips).
+    \item \textbf{Probe spacing ($\Delta \in \{256, 512, 1024\}$):} Probing only once every 512 tokens (an average of 5.0 probes per problem) still saves \textbf{39.6\%} of tokens at \textbf{83.0\%} accuracy (+0.8\% above full thinking). Even probing once every 1,024 tokens (3.1 probes per problem) saves \textbf{29.3\%} at \textbf{83.6\%} accuracy (+1.4\%).
 \end{itemize}
 
-\subsection{Live End-to-End Wall-Clock Latency Benchmark}
-To confirm that offline token savings translate into real latency reductions after probe overhead, we benchmarked our live vLLM wrapper (\texttt{VLLMVolatilityGenerator}, prefix caching enabled, $\Delta=512$, $\tau=4.0$, $\alpha=0$) sequentially at batch size 1 against full thinking on the first 50 MATH-500 problems (\texttt{DeepSeek-R1-Distill-Qwen-1.5B}).
+\subsection{Live Wall-Clock Latency Benchmark}
+To confirm that token savings turn into real time saved after accounting for probe overhead, we tested our live vLLM wrapper (\texttt{VLLMVolatilityGenerator}, with prefix caching enabled, $\Delta=512$, $\tau=4.0$, $\alpha=0$) one problem at a time against full thinking on the first 50 MATH-500 problems (\texttt{DeepSeek-R1-Distill-Qwen-1.5B}).
 
 \begin{table}[t]
 \centering
-\caption{Live end-to-end wall-clock benchmark ($N=50$ MATH-500 problems, batch size 1, vLLM with prefix caching, $\Delta=512$, $\tau=4.0$).}
+\caption{Live wall-clock benchmark ($N=50$ MATH-500 problems, batch size 1, vLLM with prefix caching, $\Delta=512$, $\tau=4.0$).}
 \label{tab:latency}
 \small
 \begin{tabular}{lccccc}
@@ -117,10 +116,10 @@ Full Thinking & 80.0\% & 4,028 & 56.15s & 33.44s & 170.5s \\
 \end{tabular}
 \end{table}
 
-Live SLOA stopped early on 54\% of problems using an average of only \textbf{3.82 probes/problem} (\textbf{4.33\%} probe token overhead), reducing net tokens by \textbf{45.8\%}, mean wall-clock latency by \textbf{42.7\% (1.74$\times$ speedup)}, and P90 tail latency by \textbf{3.32$\times$} (170.5s $\to$ 51.4s). Notably, on hard L5 problem \texttt{intermediate\_algebra/1994}, full thinking timed out at 12,000 tokens (170.6s, incorrect), whereas live SLOA exited at 1,536 thinking tokens (\textbf{21.2s, 8.0$\times$ faster}) with the correct answer.
+Live SLOA stopped early on 54\% of problems using only \textbf{3.82 probes per problem} on average (\textbf{4.33\%} probe token overhead). Across all 50 problems, it reduced total tokens by \textbf{45.8\%}, cut mean wall-clock latency by \textbf{42.7\% (1.74$\times$ speedup)}, and improved P90 tail latency by \textbf{3.32$\times$} (from 170.5s down to 51.4s). On the hard Level 5 problem \texttt{intermediate\_algebra/1994}, full thinking timed out at 12,000 tokens (170.6s, wrong), while live SLOA stopped at 1,536 thinking tokens (\textbf{21.2s, 8.0$\times$ faster}) with the correct answer.
 
 \section{Conclusion}
-Sequential Log-Odds Accumulation (SLOA) is a simple, training-free, one-parameter method that mitigates reasoning LLM overthinking across model families and benchmarks—cutting up to 48.6\% of thinking tokens offline and delivering a 1.74$\times$ real wall-clock speedup (3.32$\times$ at P90) live on vLLM.
+Sequential Log-Odds Accumulation (SLOA) is a simple, training free, single parameter method that stops reasoning models from overthinking. Across two model families and two math benchmarks, it cuts up to 48.6\% of thinking tokens without hurting accuracy and delivers a 1.74$\times$ real wall-clock speedup (3.32$\times$ at P90) in live vLLM inference.
 
 \bibliographystyle{plain}
 \bibliography{references}
