@@ -1,6 +1,10 @@
 # llm-overthinking
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25728307.svg)](https://doi.org/10.5281/zenodo.25728307)
+
 **Sequential Log-Odds Accumulation (SLOA) for Reasoning LLMs: cut up to 48.6% of thinking tokens with no accuracy loss and get a 1.74× live speedup.**
+
+Read the published preprint on Zenodo: https://zenodo.org/records/25728307
 
 Modern reasoning models (DeepSeek-R1, Qwen3, o-series) often find the right answer early and then keep thinking for thousands of extra tokens. That extra thinking slows down replies, wastes GPU capacity, and sometimes causes **overthinking flips**, where the model talks itself out of a correct answer or hits the token cap.
 
@@ -99,8 +103,26 @@ python3 scripts/run_ablations.py results/math500_r1_1.5b_n500
 python3 tests/test_volatility_stop.py -v
 ```
 
-### 4. Paper (Overleaf / LaTeX)
-Upload [`paper/overleaf_upload.zip`](paper/overleaf_upload.zip) directly to [Overleaf](https://www.overleaf.com) (**New Project → Upload Project**) to compile the 4-page PDF (`paper/main.tex`, `paper/references.bib`, and figure included).
+### 4. Paper (Zenodo / Overleaf / LaTeX)
+- **Published preprint (PDF + DOI):** https://zenodo.org/records/25728307 (`10.5281/zenodo.25728307`)
+- **LaTeX source:** Upload [`paper/overleaf_upload.zip`](paper/overleaf_upload.zip) directly to [Overleaf](https://www.overleaf.com) (**New Project → Upload Project**) to compile the 4-page PDF (`paper/main.tex`, `paper/references.bib`, and figure included).
+
+## Citation
+
+If you use this code, data, or method in your work, please cite:
+
+```bibtex
+@misc{rohman2026sloa,
+  author       = {Rohman, Thoybur},
+  title        = {Stop Overthinking: Sequential Log-Odds Accumulation for Early Exit in Reasoning Language Models},
+  month        = dec,
+  year         = 2026,
+  publisher    = {Zenodo},
+  version      = {1.0.0},
+  doi          = {10.5281/zenodo.25728307},
+  url          = {https://zenodo.org/records/25728307}
+}
+```
 
 ## Research Pipeline
 
