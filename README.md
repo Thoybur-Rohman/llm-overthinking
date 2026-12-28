@@ -1,10 +1,10 @@
 # llm-overthinking
 
-**Volatility-Penalized Early Stopping for Reasoning LLMs: cut 43.9% of thinking tokens on MATH-500 with zero accuracy loss.**
+**Sequential Log-Odds Accumulation (SLOA) for Reasoning LLMs: cut 48.6% of thinking tokens on MATH-500 while *improving* accuracy (+0.4%).**
 
 Reasoning models (DeepSeek-R1, Qwen3, o-series) often find the right answer early, then keep "thinking" for thousands of extra tokens—wasting compute and occasionally talking themselves *out* of a correct answer ("overthinking flips").
 
-This repository measures that waste across full benchmarks and introduces **Volatility-Penalized Log-Odds Stopping**, a training-free early-stopping rule that accumulates log-odds confidence across agreeing intermediate answers while raising the stopping threshold whenever the model oscillates (`flips`).
+This repository measures that waste across full benchmarks, introduces **Sequential Log-Odds Accumulation (SLOA)** (with optional volatility damping), includes a **live vLLM early-stopping library**, and contains our **4-page LaTeX paper draft** (`paper/main.tex`).
 
 ---
 
@@ -15,18 +15,20 @@ This repository measures that waste across full benchmarks and introduces **Vola
 ### Key findings
 - **56.9% of thinking tokens are unnecessary** on solved problems (avg full trace: `4,052` tokens; oracle upper bound: `50.4%` savings at `88.0%` accuracy).
 - **6.8% overthinking flips (34 / 500 problems):** the model already had the right answer mid-thought, then either timed out at the 12k token cap (27 problems) or changed to a wrong answer (7 problems).
-- **Our method (`Volatility Log-Odds`)** reaches **87% of the Oracle's maximum possible token savings (`43.9%` vs `50.4%`)** with **0.0% accuracy loss** on 5-fold cross-validation—beating **Dynasor by +8.5 percentage points** and **DEER by +23.3 percentage points**.
+- **SLOA (`α = 0`, single hyperparameter `τ`)** reaches **96% of the Oracle's maximum possible token savings (`48.6%` vs `50.4%`)** while **improving accuracy to `82.6%` (+0.4%)** on 5-fold cross-validation—beating **Dynasor by +13.2 pts** and **DEER by +28.0 pts**.
+- **Low probe overhead:** Probing only once every **512 tokens** (~5 probes/problem) still saves **39.6%** of thinking tokens at **83.0% accuracy (+0.8% above full thinking)**.
 
-### 5-Fold Cross-Validation & Full-Set Comparison (`N = 500`)
+### 5-Fold Cross-Validation Comparison (`N = 500`)
 
-| Method | Needs logprobs? | Saved at ≥ full acc (`82.2%`) | Saved at ≥ full + 1% (`83.2%`) | 5-Fold CV Accuracy | 5-Fold CV Tokens Saved |
-|---|---:|---:|---:|---:|---:|
-| Full thinking (baseline) | — | 0.0% | — | 82.2% | 0.0% |
-| DEER (confidence only) | Yes | 20.8% | 17.5% | 82.2% (+0.0%) | 20.6% |
-| Dynasor (fixed `K` streak) | No | 37.1% | 25.6% | 82.2% (+0.0%) | 35.4% |
-| Black-Box Volatility (ours) | No | 35.3% | 20.7% | **82.6% (+0.4%)** | 30.2% |
-| **Volatility Log-Odds (ours)** | Yes | **45.0%** | **34.1%** | **82.2% (+0.0%)** | **43.9%** |
-| *Oracle (stop at first right)* | *—* | *50.4% (88.0% acc)* | *—* | *—* | *—* |
+| Method | Needs logprobs? | 5-Fold CV Accuracy | 5-Fold CV Tokens Saved |
+|---|---:|---:|---:|
+| Full thinking (baseline) | — | 82.2% (+0.0%) | 0.0% |
+| DEER (confidence only) | Yes | 82.2% (+0.0%) | 20.6% |
+| Dynasor (fixed `K` streak) | No | 82.2% (+0.0%) | 35.4% |
+| Black-Box Volatility (ours) | No | **82.6% (+0.4%)** | 30.2% |
+| Volatility Log-Odds (`α > 0`, ours) | Yes | 82.2% (+0.0%) | 43.9% |
+| **SLOA (`α = 0`, ours)** | Yes | **82.6% (+0.4%)** | **48.6%** |
+| *Oracle (stop at first right)* | *—* | *88.0% (+5.8%)* | *50.4%* |
 
 ### Method: Volatility-Penalized Log-Odds
 At each periodic probe (every 256 thinking tokens), extract the forced answer $a_t$ and its token confidence $c_t$:
