@@ -105,12 +105,8 @@ Upload [`paper/overleaf_upload.zip`](paper/overleaf_upload.zip) directly to [Ove
 ## Research Pipeline
 
 ```mermaid
-flowchart TD
-    A["1. Collect Full Reasoning Traces (MATH-500 and GSM8K, 1,500 problems)"] --> B["2. Probe Intermediate Answers (21,204 forced checks and confidence)"]
-    B --> C["3. Audit Overthinking (54-57% wasted tokens and 4.2-6.8% flips)"]
-    C --> D["4. Benchmark SLOA vs DEER and Dynasor (5-Fold Cross-Validation)"]
-    D --> E["5. Cross-Model Calibration Audit (DeepSeek-R1-1.5B vs Qwen3-1.7B)"]
-    E --> F["6. Live vLLM Wall-Clock Speedup (1.74x Avg and 3.32x P90)"]
+flowchart LR
+    A["1. Collect Traces"] --> B["2. Probe Answers"] --> C["3. Audit Waste"] --> D["4. SLOA vs Baselines"] --> E["5. Calibration Audit"] --> F["6. Live vLLM Speedup"]
 ```
 
 ---
