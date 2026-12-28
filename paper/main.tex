@@ -95,11 +95,33 @@ Evaluating $\tau=4, \alpha=0.25$ across MATH levels L1--L5 shows adaptive saving
 \paragraph{Probe-Interval Sensitivity.}
 Subsampling probes to $\Delta \in \{256, 512, 1024\}$ tokens demonstrates low overhead: at $\Delta=512$ (only 5.0 probes/problem on average), 5-fold CV saves \textbf{39.6\%} tokens at \textbf{83.0\%} accuracy (+0.8\% over full thinking); at $\Delta=1024$ (3.1 probes/problem), CV saves \textbf{29.3\%} at \textbf{83.6\%} (+1.4\%).
 
-\subsection{Additional Models, Datasets, and Live Latency (In Progress)}
+\subsection{Cross-Model Validation: Qwen3-1.7B and Probe Calibration}
+To test generalization across model families, we run the identical MATH-500 ($N=500$) protocol on \texttt{Qwen/Qwen3-1.7B} (full thinking: 85.2\% accuracy, 4,446 avg thinking tokens). Table~\ref{tab:qwen3} shows that SLOA again outperforms both DEER and Dynasor: at zero accuracy loss on the full set, SLOA saves \textbf{29.0\%} of thinking tokens vs.\ 24.0\% for Dynasor (+5.0 pts), while DEER never matches full accuracy. Under 5-fold CV, SLOA achieves \textbf{27.2\%} savings (84.8\% acc) and capped SLOA ($c_t \le 0.95$) achieves \textbf{85.0\%} acc (-0.2\%) at 25.8\% savings, whereas DEER drops -2.2\% accuracy at only 10.4\% savings.
+
+\begin{table}[t]
+\centering
+\caption{5-Fold Cross-Validation on MATH-500 ($N=500$, \texttt{Qwen/Qwen3-1.7B}). Full thinking: 85.2\% acc, 4,446 avg tokens.}
+\label{tab:qwen3}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Method} & \textbf{Best Saved ($\ge$ Full)} & \textbf{5-Fold CV Acc.} & \textbf{5-Fold CV Saved} \\
+\midrule
+Full Thinking & 0.0\% & 85.2\% (+0.0\%) & 0.0\% \\
+DEER (confidence only) & --- & 83.0\% (-2.2\%) & 10.4\% \\
+Dynasor (fixed streak $K$) & 24.0\% ($K{=}12$) & 84.8\% (-0.4\%) & 24.9\% \\
+\textbf{SLOA ($\alpha=0$, ours)} & \textbf{29.0\%} ($\tau{=}20$) & 84.8\% (-0.4\%) & \textbf{27.2\%} \\
+\textbf{SLOA capped@0.95 (ours)} & 26.3\% ($\tau{=}20$) & \textbf{85.0\% (-0.2\%)} & 25.8\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Why Qwen3-1.7B Yields Smaller Savings: Intermediate Probe Overconfidence.}
+Auditing all $\sim$17,000 intermediate probes reveals a striking calibration gap between the two families: \texttt{Qwen3-1.7B} is nearly \textbf{3$\times$ more overconfident on wrong intermediate probes} (14.4\% of wrong probes exceed $0.95$ confidence, mean $0.787$) than \texttt{DeepSeek-R1-Distill-Qwen-1.5B} (only 5.1\% exceed $0.95$, mean $0.655$). This overconfidence breaks single-probe confidence thresholds (DEER), whereas SLOA remains robust by requiring a higher cumulative log-odds threshold ($\tau=20$ vs.\ $\tau=5\text{--}6$).
+
+\subsection{Remaining Experiments (In Progress)}
 \begin{itemize}
-    \item \textbf{Second Model Family:} \texttt{Qwen/Qwen3-1.7B} on MATH-500 ($N=500$) --- \emph{[Pending Colab run]}.
     \item \textbf{Second Benchmark:} \texttt{GSM8K} ($N=500$) --- \emph{[Pending Colab run]}.
-    \item \textbf{Live Wall-Clock Speedup:} End-to-end latency with \texttt{VLLMVolatilityGenerator} (prefix caching enabled) --- \emph{[Pending 10-min Colab run]}.
+    \item \textbf{Live Wall-Clock Speedup:} End-to-end latency with \texttt{VLLMVolatilityGenerator} (prefix caching enabled) --- \emph{[Pending 3-min A100 Colab run]}.
 \end{itemize}
 
 \section{Conclusion}
