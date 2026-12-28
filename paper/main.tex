@@ -118,9 +118,11 @@ Dynasor (fixed streak $K$) & 24.0\% ($K{=}12$) & 84.8\% (-0.4\%) & 24.9\% \\
 \paragraph{Why Qwen3-1.7B Yields Smaller Savings: Intermediate Probe Overconfidence.}
 Auditing all $\sim$17,000 intermediate probes reveals a striking calibration gap between the two families: \texttt{Qwen3-1.7B} is nearly \textbf{3$\times$ more overconfident on wrong intermediate probes} (14.4\% of wrong probes exceed $0.95$ confidence, mean $0.787$) than \texttt{DeepSeek-R1-Distill-Qwen-1.5B} (only 5.1\% exceed $0.95$, mean $0.655$). This overconfidence breaks single-probe confidence thresholds (DEER), whereas SLOA remains robust by requiring a higher cumulative log-odds threshold ($\tau=20$ vs.\ $\tau=5\text{--}6$).
 
-\subsection{Remaining Experiments (In Progress)}
+\subsection{Cross-Dataset Validation: GSM8K ($N=500$)}
+We further evaluate \texttt{DeepSeek-R1-Distill-Qwen-1.5B} on 500 test problems from \textbf{GSM8K} \cite{cobbe2021gsm8k} (full thinking: 85.0\% accuracy, 1,995 avg thinking tokens, 54.4\% redundant thinking on solved problems, 4.2\% overthinking flips; oracle: 89.2\% acc, 55.6\% saved). Under 5-fold CV, SLOA again outperforms both baselines at zero accuracy loss: \textbf{38.1\%} tokens saved (85.0\% CV acc; 40.1\% full-set at $\tau=8$) vs.\ 32.6\% for Dynasor (+5.5 pts) and only 8.4\% for DEER (+29.7 pts).
+
+\subsection{Remaining Experiment (In Progress)}
 \begin{itemize}
-    \item \textbf{Second Benchmark:} \texttt{GSM8K} ($N=500$) --- \emph{[Pending Colab run]}.
     \item \textbf{Live Wall-Clock Speedup:} End-to-end latency with \texttt{VLLMVolatilityGenerator} (prefix caching enabled) --- \emph{[Pending 3-min A100 Colab run]}.
 \end{itemize}
 

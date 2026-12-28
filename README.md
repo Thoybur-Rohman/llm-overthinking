@@ -18,23 +18,28 @@ This repository measures that waste across full benchmarks, introduces **Sequent
 - **SLOA (`α = 0`, single hyperparameter `τ`)** reaches **96% of the Oracle's maximum possible token savings (`48.6%` vs `50.4%`)** while **improving accuracy to `82.6%` (+0.4%)** on 5-fold cross-validation—beating **Dynasor by +13.2 pts** and **DEER by +28.0 pts**.
 - **Low probe overhead:** Probing only once every **512 tokens** (~5 probes/problem) still saves **39.6%** of thinking tokens at **83.0% accuracy (+0.8% above full thinking)**.
 
-### 5-Fold Cross-Validation Comparison Across Two Model Families (MATH-500, `N = 500`)
+### 5-Fold Cross-Validation Comparison Across 2 Models & 2 Benchmarks (`1,500` Full Traces)
 
-| Model | Method | 5-Fold CV Accuracy | 5-Fold CV Tokens Saved | Best Saved at ≥ Full Acc |
+| Benchmark & Model (`N = 500` each) | Method | 5-Fold CV Accuracy | 5-Fold CV Tokens Saved | Best Saved at ≥ Full Acc |
 |---|---|---:|---:|---:|
-| **DeepSeek-R1-Distill-Qwen-1.5B** | Full thinking | 82.2% (+0.0%) | 0.0% | 0.0% |
-| *(avg 4,052 think tok)* | DEER (confidence only) | 82.2% (+0.0%) | 20.6% | 20.8% |
+| **MATH-500** (`DeepSeek-R1-1.5B`) | Full thinking | 82.2% (+0.0%) | 0.0% | 0.0% |
+| *(avg 4,052 tok, 6.8% flips)* | DEER (conf only) | 82.2% (+0.0%) | 20.6% | 20.8% |
 | | Dynasor (fixed `K`) | 82.2% (+0.0%) | 35.4% | 37.1% |
 | | **SLOA (`α = 0`, ours)** | **82.6% (+0.4%)** | **48.6%** | **48.6%** |
-| **Qwen3-1.7B** | Full thinking | 85.2% (+0.0%) | 0.0% | 0.0% |
-| *(avg 4,446 think tok)* | DEER (confidence only) | 83.0% (-2.2%) | 10.4% | — |
+| **GSM8K** (`DeepSeek-R1-1.5B`) | Full thinking | 85.0% (+0.0%) | 0.0% | 0.0% |
+| *(avg 1,995 tok, 4.2% flips)* | DEER (conf only) | 85.2% (+0.2%) | 8.4% | 8.1% |
+| | Dynasor (fixed `K`) | 85.0% (+0.0%) | 32.6% | 37.1% |
+| | **SLOA (`α = 0`, ours)** | **85.0% (+0.0%)** | **38.1%** | **40.1%** |
+| **MATH-500** (`Qwen3-1.7B`) | Full thinking | 85.2% (+0.0%) | 0.0% | 0.0% |
+| *(avg 4,446 tok)* | DEER (conf only) | 83.0% (-2.2%) | 10.4% | — |
 | | Dynasor (fixed `K`) | 84.8% (-0.4%) | 24.9% | 24.0% |
 | | **SLOA (`α = 0`, ours)** | **84.8% (-0.4%)** | **27.2%** | **29.0%** |
 | | **SLOA capped@0.95 (ours)** | **85.0% (-0.2%)** | **25.8%** | **26.3%** |
 
 #### Cross-Model Calibration Finding
-Why does DeepSeek-R1 yield 48.6% savings while Qwen3-1.7B yields 27–29%? Measuring intermediate probe calibration across all ~17,000 probes reveals that **Qwen3-1.7B is nearly 3× more overconfident on wrong intermediate probes** (`14.4%` of wrong probes have confidence `> 0.95` vs. only `5.1%` for DeepSeek-R1; mean wrong-probe confidence `0.787` vs. `0.655`). Overconfidence collapses single-probe DEER (-2.2% accuracy), while SLOA adapts via a higher cumulative evidence threshold (`τ = 20` vs. `τ = 5–6`) and still beats both DEER and Dynasor on both models.
+Why does DeepSeek-R1 yield 48.6% savings while Qwen3-1.7B yields 27–29%? Measuring intermediate probe calibration across all ~17,000 MATH-500 probes reveals that **Qwen3-1.7B is nearly 3× more overconfident on wrong intermediate probes** (`14.4%` of wrong probes have confidence `> 0.95` vs. only `5.1%` for DeepSeek-R1; mean wrong-probe confidence `0.787` vs. `0.655`). Overconfidence collapses single-probe DEER (-2.2% accuracy), while SLOA adapts via a higher cumulative evidence threshold (`τ = 20` vs. `τ = 5–8`) and beats both DEER and Dynasor on all 3 model/dataset combinations.
 
+![GSM8K Pareto Frontier](assets/gsm8k_r1_1.5b_n500_pareto.png)
 ![Qwen3-1.7B MATH-500 Pareto Frontier](assets/math500_qwen3_1.7b_n500_pareto.png)
 
 ### Method: Volatility-Penalized Log-Odds
