@@ -39,6 +39,18 @@ This repository measures that waste across full benchmarks, introduces **Sequent
 #### Cross-Model Calibration Finding
 Why does DeepSeek-R1 yield 48.6% savings while Qwen3-1.7B yields 27–29%? Measuring intermediate probe calibration across all ~17,000 MATH-500 probes reveals that **Qwen3-1.7B is nearly 3× more overconfident on wrong intermediate probes** (`14.4%` of wrong probes have confidence `> 0.95` vs. only `5.1%` for DeepSeek-R1; mean wrong-probe confidence `0.787` vs. `0.655`). Overconfidence collapses single-probe DEER (-2.2% accuracy), while SLOA adapts via a higher cumulative evidence threshold (`τ = 20` vs. `τ = 5–8`) and beats both DEER and Dynasor on all 3 model/dataset combinations.
 
+### Live End-to-End Wall-Clock Latency Benchmark (`N = 50` MATH-500, vLLM + Prefix Caching)
+Measured sequentially at batch size 1 (`probe_every = 512`, `τ = 4.0`, `α = 0.0`, `DeepSeek-R1-Distill-Qwen-1.5B`):
+
+| Mode | Accuracy | Avg Total Tokens (incl. probes) | Avg Latency | Median Latency | P90 Tail Latency |
+|---|---:|---:|---:|---:|---:|
+| Full Thinking | 80.0% | 4,028 | 56.15s | 33.44s | 170.5s |
+| **Live SLOA (ours)** | 78.0% | **2,185 (-45.8%)** | **32.20s (1.74× faster)** | **23.62s** | **51.4s (3.32× faster)** |
+
+- **42.7% real wall-clock time saved (`1.74×` speedup)** including all probe overhead (`3.82` probes/problem, only `4.33%` probe token overhead).
+- **3.32× faster P90 tail latency** (`170.5s → 51.4s`).
+- Standout rescue: `intermediate_algebra/1994` (L5) timed out at `170.6s` (`12,000` tok, wrong) under full thinking; Live SLOA solved it correctly in **`21.2s` (`8.0×` faster)**.
+
 ![GSM8K Pareto Frontier](assets/gsm8k_r1_1.5b_n500_pareto.png)
 ![Qwen3-1.7B MATH-500 Pareto Frontier](assets/math500_qwen3_1.7b_n500_pareto.png)
 
@@ -85,18 +97,20 @@ python3 scripts/analyze_policies.py results/math500_r1_1.5b_n500
 
 ## Roadmap
 - [x] **Week 1:** Measurement pipeline + initial 100-problem pilot on MATH-500
-- [x] **Week 2:** Full MATH-500 (`n = 500`) run on `DeepSeek-R1-Distill-Qwen-1.5B` + Volatility-Penalized Log-Odds vs DEER & Dynasor
+- [x] **Week 2:** Full MATH-500 (`n = 500`) run on `DeepSeek-R1-Distill-Qwen-1.5B` + SLOA vs DEER & Dynasor + ablations
 - [x] **Live library:** `src/volatility_stop.py` (`VolatilityStopper` + `VLLMVolatilityGenerator`) with unit tests
-- [ ] **Week 3:** Generalization runs — `Qwen/Qwen3-1.7B` on MATH-500 (in progress) + `GSM8K` (500 problems)
-- [ ] **Week 4:** Wall-clock latency benchmark + arXiv paper & release
+- [x] **Week 3:** Generalization runs — `Qwen/Qwen3-1.7B` on MATH-500 (`n = 500`) + `GSM8K` (`n = 500`) + probe calibration audit
+- [x] **Week 4:** Live end-to-end wall-clock latency benchmark (`1.74×` speedup, `3.32×` P90) + complete 4-page LaTeX paper (`paper/main.tex`)
 
 ## Structure
 ```
+paper/main.tex                            # Complete 4-page LaTeX paper (ready for Overleaf / arXiv / workshops)
+paper/references.bib                      # BibTeX references
 src/volatility_stop.py                    # Live early-stopping library (state machine + vLLM wrapper)
 tests/test_volatility_stop.py             # Unit tests (verified against full MATH-500 probes)
 notebooks/01_measure_overthinking.ipynb   # Colab/Kaggle notebook: traces + probes + Pareto & 5-fold CV
+notebooks/02_live_latency_benchmark.ipynb # Live wall-clock speedup benchmark on vLLM
 scripts/analyze_policies.py               # Local benchmark script
-assets/math500_r1_1.5b_n500_pareto.png    # Full MATH-500 Pareto frontier (n=500)
-assets/math500_r1_1.5b_n500_cv_summary.csv
-assets/math500_r1_1.5b_n500_policy_sweep.csv
+scripts/run_ablations.py                  # Local ablation script (alpha, difficulty L1-L5, probe interval)
+assets/                                   # Pareto plots, ablation JSONs, CV CSVs, and live_latency_results.csv
 ```
