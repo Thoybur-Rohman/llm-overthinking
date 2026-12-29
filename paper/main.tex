@@ -5,6 +5,8 @@
 \usepackage{graphicx}
 \usepackage{hyperref}
 \usepackage{microtype}
+\usepackage{caption}
+\captionsetup[table]{skip=6pt}
 
 \title{Stop Overthinking: Sequential Log-Odds Accumulation for Early Exit in Reasoning Language Models}
 \author{Thoybur Rohman \\ \texttt{https://github.com/Thoybur-Rohman/llm-overthinking}}
@@ -54,6 +56,8 @@ We test 500 problems each from \textbf{MATH-500} \cite{hendrycks2021math} and \t
 \caption{5-fold cross validation across 1,500 reasoning traces ($N=500$ per benchmark and model). SLOA beats DEER and Dynasor on all three settings.}
 \label{tab:main}
 \small
+\setlength{\tabcolsep}{5pt}
+\resizebox{\linewidth}{!}{%
 \begin{tabular}{llccc}
 \toprule
 \textbf{Benchmark / Model} & \textbf{Method} & \textbf{Best Saved ($\ge$ Full)} & \textbf{5-Fold CV Acc.} & \textbf{5-Fold CV Saved} \\
@@ -76,7 +80,8 @@ We test 500 problems each from \textbf{MATH-500} \cite{hendrycks2021math} and \t
  & \textbf{SLOA ($\alpha=0$, ours)} & \textbf{29.0\%} & 84.8\% (-0.4\%) & \textbf{27.2\%} \\
  & \textbf{SLOA capped at 0.95} & 26.3\% & \textbf{85.0\% (-0.2\%)} & 25.8\% \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 \begin{figure}[t]
@@ -106,6 +111,8 @@ To confirm that token savings turn into real time saved after accounting for pro
 \caption{Live wall-clock benchmark ($N=50$ MATH-500 problems, batch size 1, vLLM with prefix caching, $\Delta=512$, $\tau=4.0$).}
 \label{tab:latency}
 \small
+\setlength{\tabcolsep}{5pt}
+\resizebox{\linewidth}{!}{%
 \begin{tabular}{lccccc}
 \toprule
 \textbf{Mode} & \textbf{Acc.} & \textbf{Avg Total Tok.} & \textbf{Avg Latency} & \textbf{Median} & \textbf{P90 Tail} \\
@@ -113,7 +120,8 @@ To confirm that token savings turn into real time saved after accounting for pro
 Full Thinking & 80.0\% & 4,028 & 56.15s & 33.44s & 170.5s \\
 \textbf{Live SLOA (ours)} & 78.0\% & \textbf{2,185 (-45.8\%)} & \textbf{32.20s (1.74$\times$)} & \textbf{23.62s} & \textbf{51.4s (3.32$\times$)} \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 Live SLOA stopped early on 54\% of problems using only \textbf{3.82 probes per problem} on average (\textbf{4.33\%} probe token overhead). Across all 50 problems, it reduced total tokens by \textbf{45.8\%}, cut mean wall-clock latency by \textbf{42.7\% (1.74$\times$ speedup)}, and improved P90 tail latency by \textbf{3.32$\times$} (from 170.5s down to 51.4s). On the hard Level 5 problem \texttt{intermediate\_algebra/1994}, full thinking timed out at 12,000 tokens (170.6s, wrong), while live SLOA stopped at 1,536 thinking tokens (\textbf{21.2s, 8.0$\times$ faster}) with the correct answer.
