@@ -34,14 +34,21 @@ In this paper, we study early stopping without any model retraining. Every $\Del
 Several recent methods aim to cut redundant reasoning without retraining the model. \textbf{DEER} \cite{yang2025deer} watches for transition words such as ``Wait'' during reasoning, prompts a trial answer, and stops as soon as that single answer's confidence passes a threshold $\lambda$. \textbf{Dynasor} and \textbf{Certaindex} \cite{fu2025dynasor} check periodic intermediate answers and stop once the model gives the same answer $K$ times in a row. SLOA brings these two ideas together. Rather than trusting one noisy confidence score (like DEER) or treating uncertain and certain matches equally (like Dynasor), SLOA accumulates log-odds confidence across consecutive matching answers.
 
 \section{Method: Sequential Log-Odds Accumulation}
-Every $\Delta$ thinking tokens, we append \texttt{</think>\textbackslash n\textbackslash nThe final answer is \$\textbackslash boxed\{} and greedily decode a short answer $a_t$, recording the geometric mean token probability $c_t \in [0.01, c_{\max}]$ ($c_{\max}=0.999$, or $0.95$ in our capped variant). After normalizing simple LaTeX formatting differences, we track three running values: the consecutive agreement streak $s_t$, the count of prior answer changes (\texttt{flips}) $v_t$, and the cumulative positive log-odds score $S_t$:
-\begin{equation}
-    S_t = \begin{cases}
+Let $t \in \{1, 2, \dots\}$ index the probe timesteps taken every $\Delta$ thinking tokens (so timestep $t$ occurs after $t \cdot \Delta$ thinking tokens). At each timestep $t$, we append \texttt{</think>\textbackslash n\textbackslash nThe final answer is \$\textbackslash boxed\{} and greedily decode a short forced answer $a_t$, recording the geometric mean token probability $c_t \in [0.01, c_{\max}]$ ($c_{\max}=0.999$, or $0.95$ in our capped variant). After normalizing simple LaTeX formatting differences, we initialize $a_0 = \varnothing$, $k_0 = 0$, $v_0 = 0$, and $S_0 = 0$ at $t = 0$, and update three running statistics at each valid probe $t \ge 1$:
+\begin{align}
+    k_t &= \begin{cases}
+        k_{t-1} + 1 & \text{if } a_t = a_{t-1}, \\
+        1 & \text{if } a_t \neq a_{t-1},
+    \end{cases} \\
+    v_t &= v_{t-1} + \mathbb{I}[a_{t-1} \neq \varnothing \land a_t \neq a_{t-1}], \\
+    S_t &= \begin{cases}
         S_{t-1} + \max\!\left(\log\frac{c_t}{1-c_t},\, 0\right) & \text{if } a_t = a_{t-1}, \\
-        \max\!\left(\log\frac{c_t}{1-c_t},\, 0\right) & \text{if } a_t \neq a_{t-1}.
+        \max\!\left(\log\frac{c_t}{1-c_t},\, 0\right) & \text{if } a_t \neq a_{t-1},
     \end{cases}
-\end{equation}
-Generation stops and returns $a_t$ as soon as $s_t \ge 2$ and
+\end{align}
+where $k_t$ is the consecutive agreement streak, $v_t$ counts prior answer changes (\texttt{flips}), and $S_t$ is the cumulative positive log-odds score for the current streak. If a probe fails to close a boxed answer ($a_t = \varnothing$), we reset $k_t = 0$ and $S_t = 0$ without changing $v_t$.
+
+Generation stops and returns $a_t$ as soon as $k_t \ge 2$ and
 \begin{equation}
     S_t \ge \tau \cdot (1 + \alpha \cdot v_t).
 \end{equation}
