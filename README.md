@@ -68,14 +68,26 @@ Measured sequentially at batch size 1 (`probe_every = 512`, `τ = 4.0`, `α = 0.
 
 ## Method: Sequential Log-Odds Accumulation (SLOA)
 
-Let $t \in \{1, 2, \dots\}$ index probe timesteps taken every $\Delta$ thinking tokens ($\Delta = 512$ is recommended for live serving on longer tasks; $\Delta = 256$ suits shorter tasks like GSM8K). At each timestep $t$, pause thinking, append `</think>\n\nThe final answer is $\boxed{`, and greedily decode ($T=0$) a candidate answer $a_t$ of $L$ tokens with token probabilities $p_1, \dots, p_L$.
+Let $t \in \lbrace 1, 2, \dots \rbrace$ index probe timesteps taken every $\Delta$ thinking tokens ($\Delta = 512$ is recommended for live serving on longer tasks; $\Delta = 256$ suits shorter tasks like GSM8K). At each timestep $t$, pause thinking, append `</think>\n\nThe final answer is $\boxed{`, and greedily decode ($T=0$) a candidate answer $a_t$ of $L$ tokens with token probabilities $p_1, \dots, p_L$.
 
 1. Compute the geometric-mean probe confidence $c_t$ and positive log-odds evidence $\ell_t$:
-   $$c_t = \operatorname{clip}\!\left(\exp\!\left(\frac{1}{L}\sum_{i=1}^{L} \log p_i\right),\, 0.01,\, c_{\max}\right), \qquad \ell_t = \max\!\left(\log\frac{c_t}{1 - c_t},\, 0\right)$$
+
+```math
+c_t = \mathrm{clip}\!\left(\exp\!\left(\frac{1}{L}\sum_{i=1}^{L} \log p_i\right),\, 0.01,\, c_{\max}\right), \qquad \ell_t = \max\!\left(\log\frac{c_t}{1 - c_t},\, 0\right)
+```
+
 2. Starting from $a_0 = \varnothing, k_0 = 0, v_0 = 0, S_0 = 0$, update the consecutive agreement streak $k_t$, flip count $v_t$, and cumulative log-odds $S_t$ at each valid probe:
-   $$k_t = \begin{cases} k_{t-1} + 1 & \text{if } a_t = a_{t-1} \\ 1 & \text{if } a_t \neq a_{t-1} \end{cases}, \qquad v_t = v_{t-1} + \mathbb{I}[a_{t-1} \neq \varnothing \land a_t \neq a_{t-1}], \qquad S_t = \begin{cases} S_{t-1} + \ell_t & \text{if } a_t = a_{t-1} \\ \ell_t & \text{if } a_t \neq a_{t-1} \end{cases}$$
+
+```math
+k_t = \begin{cases} k_{t-1} + 1 & \text{if } a_t = a_{t-1} \\ 1 & \text{if } a_t \neq a_{t-1} \end{cases}, \qquad v_t = v_{t-1} + \mathbb{I}[a_{t-1} \neq \varnothing \land a_t \neq a_{t-1}], \qquad S_t = \begin{cases} S_{t-1} + \ell_t & \text{if } a_t = a_{t-1} \\ \ell_t & \text{if } a_t \neq a_{t-1} \end{cases}
+```
+
 3. Stop early and return $a_t$ as soon as:
-   $$k_t \ge 2 \quad \text{and} \quad S_t \ge \tau \cdot (1 + \alpha \cdot v_t)$$
+
+```math
+k_t \ge 2 \quad \text{and} \quad S_t \ge \tau \cdot (1 + \alpha \cdot v_t)
+```
+
 4. Setting $\alpha = 0$ gives single-parameter **SLOA**, which outperforms $\alpha > 0$ on full MATH-500 because resetting $S_t$ whenever the answer changes already penalizes oscillation naturally.
 
 ## Quick Start
